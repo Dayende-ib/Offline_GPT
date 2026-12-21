@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -87,7 +86,9 @@ class ModelsController extends StateNotifier<ModelsState> {
       if (_isValidSha(expectedSha)) {
         final digest = await _sha256File(File(localPath));
         if (digest.toLowerCase() != expectedSha.toLowerCase()) {
-          await File(localPath).delete().catchError((_) {});
+          try {
+            await File(localPath).delete();
+          } catch (_) {}
           _updateModel(index, item.copyWith(status: ModelStatus.notInstalled));
           state = state.copyWith(errorMessage: 'SHA256 invalide');
           return;
@@ -189,12 +190,8 @@ class ModelsController extends StateNotifier<ModelsState> {
   }
 
   Future<String> _sha256File(File file) async {
-    final output = AccumulatorSink<Digest>();
-    final input = sha256.startChunkedConversion(output);
-    await for (final chunk in file.openRead()) {
-      input.add(chunk);
-    }
-    input.close();
-    return output.events.single.toString();
+    // Calcul en flux : le fichier GGUF n'est jamais chargé entièrement en mémoire
+    final digest = await sha256.bind(file.openRead()).first;
+    return digest.toString();
   }
 }
